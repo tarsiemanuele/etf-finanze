@@ -105,3 +105,31 @@ table.bt tr.click{cursor:pointer}
 .login{max-width:380px;margin:12vh auto 0;padding:0 20px;display:flex;flex-direction:column;gap:12px}
 .offline{background:#FFF4E8;color:var(--warn-d);font-size:12px;text-align:center;padding:6px}
 svg.chart text{font-size:10px;fill:var(--muted)}
+
+/* --- ottimizzazione mobile --- */
+html{-webkit-text-size-adjust:100%}
+body{overflow-x:hidden;overscroll-behavior-y:none}
+button,a,label,.mov,.amb,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.inp,select.chip,input.chip,#q,#perc{font-size:16px}         /* sotto i 16px Safari fa zoom sul campo */
+input[type=date]{-webkit-appearance:none;appearance:none;min-height:40px;background:#fff;color:var(--ink)}
+input[type=date].inp{display:flex;align-items:center}
+select{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 16px) 50%,calc(100% - 11px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
+.chips.scroll::-webkit-scrollbar{display:none}
+.hdr h1{font-size:24px}
+.banner{padding:10px 16px;gap:12px}
+.banner span:last-child{white-space:nowrap}
+.sheet{overflow-x:hidden}
+.sheet .inp{max-width:100%}
+.mov .a{flex-shrink:0}
+.grp{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--soft);cursor:pointer;width:100%;background:transparent;border-left:0;border-right:0;border-top:0;text-align:left}
+@media (max-width:380px){
+  .hdr h1{font-size:21px}
+  .pill span{min-width:96px;font-size:14px}
+  .pill button{width:34px}
+  .hero .big{font-size:34px}
+  .grid4{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .tileb{font-size:10px}
+  label.l{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bottom .in{grid-template-columns:1fr 1.6fr}
+}

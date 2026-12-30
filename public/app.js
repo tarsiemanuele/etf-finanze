@@ -30,13 +30,12 @@
   const $ = (s, r = document) => r.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r2 = n => Math.round((+n || 0) * 100) / 100;
-  const eur = (n, dec) => {
-    const v = r2(n), d = dec ?? (Math.abs(v % 1) > 0.001 ? 2 : 0);
-    return v.toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' €';
-  };
-  const eur0 = n => Math.round(+n || 0).toLocaleString('it-IT') + ' €';
-  const num = s => { const v = parseFloat(String(s ?? '').replace(/\s|€/g, '').replace(/\./g, '').replace(',', '.')); return isFinite(v) ? r2(v) : 0; };
-  const fmtIn = n => (n ? r2(n).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+  // formato italiano con punto delle migliaia anche sotto 10.000 (Intl non lo mette)
+  const fmtN = (v, d) => { const neg = v < 0; const [i, f] = Math.abs(v).toFixed(d).split('.'); return (neg ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? ',' + f : ''); };
+  const eur = (n, dec) => { const v = r2(n), d = dec ?? (Math.abs(v % 1) > 0.001 ? 2 : 0); return fmtN(v, d) + ' €'; };
+  const eur0 = n => fmtN(Math.round(+n || 0), 0) + ' €';
+  const num = s => { let t = String(s ?? '').replace(/\s|€/g, ''); if (!t.includes(',') && /^\d+\.\d{1,2}$/.test(t)) t = t.replace('.', ','); const v = parseFloat(t.replace(/\./g, '').replace(',', '.')); return isFinite(v) ? r2(v) : 0; };
+  const fmtIn = n => (n ? fmtN(r2(n), 2) : '');
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const today = () => iso(new Date());
   const ym = s => [+s.slice(0, 4), +s.slice(5, 7)];
@@ -324,12 +323,19 @@
     if (f.ambito) list = list.filter(x => x.ambito_id === f.ambito);
     if (q) list = list.filter(x => (ambNome(x.ambito_id) + ' ' + (x.nota || '') + ' ' + eur(x.totale) + ' ' + (x.condivisa_con || '')).toLowerCase().includes(q));
     let html = '', day = '';
+    const auto = !f.ambito && f.tipo === 'tutti' && !q ? list.filter(x => x.auto) : [];
+    if (auto.length) list = list.filter(x => !x.auto);
     list.forEach(x => {
       if (x.data !== day) { day = x.data; const d = new Date(x.data + 'T12:00'); html += `<div class="day">${GG[d.getDay()]} ${d.getDate()} ${MS[d.getMonth()]}</div>`; }
       const sign = x.tipo === 'uscita' ? '−' : '+';
       html += `<div class="mov" data-act="edit" data-id="${x.id}"><div><div class="t">${esc(x.tipo === 'rimborso' ? 'Rimborso' : ambNome(x.ambito_id))}</div><div class="s">${esc(descr(x))}</div></div><div class="a ${x.tipo === 'uscita' ? '' : 'pos'}">${sign}${fmtIn(x.totale)}</div></div>`;
     });
-    if (!list.length) html = '<p class="small muted" style="padding:12px 0">Nessun movimento.</p>';
+    if (auto.length) {
+      const tot = r2(auto.reduce((t, x) => t + x.totale, 0));
+      html += `<button class="grp" data-act="fisse"><span><span class="t" style="font-size:14px;font-weight:600">${S.showFisse ? '▾' : '▸'} Spese fisse automatiche (${auto.length})</span></span><span class="a" style="font-size:14px;font-weight:700">−${fmtIn(tot)}</span></button>`;
+      if (S.showFisse) auto.forEach(x => { const d = new Date(x.data + 'T12:00'); html += `<div class="mov" data-act="edit" data-id="${x.id}"><div><div class="t">${esc(ambNome(x.ambito_id))}</div><div class="s">${d.getDate()} ${MS[d.getMonth()]} · Conto</div></div><div class="a">−${fmtIn(x.totale)}</div></div>`; });
+    }
+    if (!list.length && !auto.length) html = '<p class="small muted" style="padding:12px 0">Nessun movimento.</p>';
     const reg = daRegolare();
     const regHtml = Object.entries(reg).filter(([, p]) => p.totale > 0).map(([chi, p]) => `<div class="card" style="gap:6px"><h2>Da regolare con ${esc(chi)}</h2><div class="small muted">spunta quando l'hai messa su Splitty</div>
       ${p.items.map(it => { const d = new Date(it.data + 'T12:00'); return `<label class="chk"><input type="checkbox" data-act="splitty" data-id="${it.id}" ${it.caricata_splitty ? 'checked' : ''}><span style="flex:1">${esc(ambNome(it.ambito_id))} · ${d.getDate()} ${MS[d.getMonth()]}${it.resto < it.quota_altro ? ' · residuo' : ''}</span><b>${eur(it.resto, 2)}</b></label>`; }).join('')}
@@ -338,7 +344,7 @@
     const opts = byGroup('variabile').concat(byGroup('plafond'), byGroup('fissa'), byGroup('entrata')).map(x => `<option value="${x.id}" ${f.ambito === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
     return `<div class="hdr"><h1>Movimenti</h1>${pill()}</div><div class="page" style="padding-top:4px">
       <div style="display:flex;gap:8px"><input class="inp" id="q" placeholder="🔍  Cerca ambito, nota, importo" value="${esc(f.q)}" style="flex:1;min-width:0;height:40px;border-radius:12px"><button class="chip act" data-act="xls" style="border-radius:12px;height:40px">⤓ Excel</button></div>
-      <div class="chips">${[['tutti', 'Tutti'], ['entrate', 'Entrate'], ['condivise', 'Condivise']].map(([k, l]) => `<button class="chip ${f.tipo === k ? 'on' : ''}" data-act="ftipo" data-k="${k}">${l}</button>`).join('')}
+      <div class="chips scroll">${[['tutti', 'Tutti'], ['entrate', 'Entrate'], ['condivise', 'Condivise']].map(([k, l]) => `<button class="chip ${f.tipo === k ? 'on' : ''}" data-act="ftipo" data-k="${k}">${l}</button>`).join('')}
       <select class="chip" id="famb" aria-label="Categoria"><option value="">Categoria ▾</option>${opts}</select></div>
       <div class="list">${html}</div>${regHtml}</div>`;
   }
@@ -355,7 +361,7 @@
     const acc = byGroup('plafond').concat(byGroup('risparmio')).map(x => { const c = cumul(a, anno ? 12 : m, x.id); return `<tr class="click" data-act="bedit" data-id="${x.id}"><td>${esc(x.nome)}</td><td>${eur0(c.budget).replace(' €', '')}</td><td>${eur0(c.speso).replace(' €', '')}</td><td><b>${eur0(c.residuo).replace(' €', '')}</b></td></tr>`; }).join('');
     const tbl = (titolo, cols, body) => body ? `<div class="bcard"><table class="bt"><tr><th>${titolo}</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr>${body}</table></div>` : '';
     return `<div class="hdr"><h1>Budget</h1>${pill()}</div><div class="page" style="padding-top:4px">
-      <div class="chips"><button class="chip ${!anno ? 'on' : ''}" data-act="bmode" data-k="mese">Mese</button><button class="chip ${anno ? 'on' : ''}" data-act="bmode" data-k="anno">Anno</button><button class="chip" data-act="sposta">⇄ Sposta</button><button class="chip act" data-act="xls">⤓ Excel</button></div>
+      <div class="chips scroll"><button class="chip ${!anno ? 'on' : ''}" data-act="bmode" data-k="mese">Mese</button><button class="chip ${anno ? 'on' : ''}" data-act="bmode" data-k="anno">Anno</button><button class="chip" data-act="sposta">⇄ Sposta</button><button class="chip act" data-act="xls">⤓ Excel</button></div>
       ${tbl('ENTRATE', ['Previsto', 'Arrivato', 'Manca'], ent)}
       ${tbl('FISSE · automatiche', ['Budget', 'Speso', 'Residuo'], fis)}
       ${tbl('VARIABILI', ['Budget', 'Speso', 'Residuo'], vari)}
@@ -459,7 +465,7 @@
     const f = S.form, ok = formOk(f);
     const tiles = byGroup('variabile').concat(byGroup('plafond')).map(x => `<button class="tileb ${f.ambito === x.id ? 'on' : ''}" data-act="amb" data-id="${x.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[x.id] || ICON.altro}"/></svg>${f.ambito === x.id ? '✓ ' : ''}${esc(x.id === 'spesa' ? 'Spesa' : x.id === 'plafond' ? 'Plafond' : x.nome)}</button>`).join('');
     const fisse = byGroup('fissa'); const isFissa = fisse.some(x => x.id === f.ambito);
-    const pay = [['conto', 'Conto corrente'], ['buoni', 'Buoni pasto'], ['cash', 'Cash']].map(([k, l]) => `<div><label class="l" for="p-${k}">${l}</label><input class="inp" id="p-${k}" inputmode="decimal" value="${fmtIn(f[k])}" placeholder="0,00" autocomplete="off"></div>`).join('');
+    const pay = [['conto', 'Conto corrente'], ['buoni', 'Buoni pasto'], ['cash', 'Cash']].map(([k, l]) => `<div><label class="l" for="p-${k}">${k === 'conto' ? 'Conto' : l}</label><input class="inp" id="p-${k}" inputmode="decimal" value="${fmtIn(f[k])}" placeholder="0,00" autocomplete="off"></div>`).join('');
     return formHead(f) + `<div class="page form" style="padding-top:4px">${amountCard(f, 'Importo totale', 'var(--ink)')}
       <div class="card"><div class="h3">Ambito</div><div class="grid4">${tiles}</div>
         <select class="chip" id="fissa" aria-label="Spesa fissa" style="${isFissa ? 'border:2px solid var(--blue-d);color:var(--blue-d);font-weight:700' : ''}"><option value="">Spesa fissa ▾</option>${fisse.map(x => `<option value="${x.id}" ${f.ambito === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></div>
@@ -690,6 +696,7 @@
         else if (act === 'detail') { S.filtro = { q: '', tipo: 'tutti', ambito: el.dataset.id }; go('mov'); }
         else if (act === 'edit') { const x = S.mov.find(y => y.id === el.dataset.id); if (x.tipo === 'rimborso') { if (confirm('Eliminare questo rimborso?')) await delMov(x); } else newForm(x.tipo, x); }
         else if (act === 'ftipo') { S.filtro.tipo = el.dataset.k; render(); }
+        else if (act === 'fisse') { S.showFisse = !S.showFisse; const y = window.scrollY; render(); window.scrollTo(0, y); }
         else if (act === 'pagato') sheetPagato(el.dataset.chi);
         else if (act === 'bmode') { S.bmode = el.dataset.k; render(); }
         else if (act === 'kmode') { S.kmode = el.dataset.k; render(); }
@@ -698,7 +705,7 @@
         else if (act === 'xls') { try { await exportXlsx(); } catch (err) { toast('Excel non riuscito: ' + err.message); } }
       });
     });
-    const q = $('#q'); if (q) q.addEventListener('input', () => { S.filtro.q = q.value; const y = window.scrollY; render(); window.scrollTo(0, y); const n = $('#q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
+    const q = $('#q'); if (q) q.addEventListener('input', () => { S.filtro.q = q.value; const tmp = document.createElement('div'); tmp.innerHTML = viewMov(); $('.list').innerHTML = $('.list', tmp).innerHTML; $('.list').querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); if (el.dataset.act === 'fisse') { S.showFisse = !S.showFisse; render(); return; } const x = S.mov.find(y => y.id === el.dataset.id); if (x) newForm(x.tipo, x); })); });
     const fa = $('#famb'); if (fa) fa.addEventListener('change', () => { S.filtro.ambito = fa.value; render(); });
   }
 
