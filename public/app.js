@@ -126,7 +126,7 @@
     else if (table === 'impostazioni') S.imp = r;
   }
   async function seed(uid) {
-    const ambiti = SEED.ambiti.map(([id, nome, gruppo, ordine]) => ({ user_id: uid, id, nome, gruppo, ordine, giorno_addebito: gruppo === 'fissa' ? 1 : null, attivo: true }));
+    const ambiti = SEED.ambiti.map(([id, nome, gruppo, ordine]) => ({ user_id: uid, id, nome, gruppo, ordine, giorno_addebito: ({ asilo: 11, auto: 4, finanziamento: 4, allarme: 4, rata_ade: 16 })[id] || null, attivo: true }));
     const e1 = await sb.from('ambiti').upsert(ambiti, { onConflict: 'user_id,id' }); if (e1.error) throw e1.error;
     const rows = [];
     Object.entries(SEED.budget2027).forEach(([id, arr]) => arr.forEach((v, i) => rows.push({ user_id: uid, anno: 2027, mese: i + 1, ambito_id: id, importo: v })));
@@ -143,8 +143,8 @@
     for (let [a, m] = [sa, sm]; cmpYM(a, m, ta, tm) <= 0; [a, m] = nextYM(a, m)) {
       for (const f of byGroup('fissa')) {
         const imp = S.budget[bkey(a, m, f.id)] || 0;
-        if (imp <= 0) continue;
-        const day = Math.min(f.giorno_addebito || 1, dim(a, m));
+        if (imp <= 0 || !f.giorno_addebito) continue; // senza giorno di addebito: la registri tu a mano
+        const day = Math.min(f.giorno_addebito, dim(a, m));
         const data = `${a}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         if (data > t) continue;
         const esiste = S.mov.some(x => x.auto && x.ambito_id === f.id && x.data.slice(0, 7) === data.slice(0, 7));
@@ -358,14 +358,14 @@
     const row = (x, b, s, res, cls = '') => `<tr class="click ${cls}" data-act="bedit" data-id="${x.id}"><td>${esc(x.nome)}</td><td>${eur0(b).replace(' €', '')}</td><td>${s === null ? '—' : eur0(s).replace(' €', '')}</td><td>${res}</td></tr>`;
     const resCell = v => v < -0.5 ? `<b class="warn">▲ ${eur0(v).replace(' €', '')}</b>` : Math.abs(v) < 0.5 ? '✓ 0' : eur0(v).replace(' €', '');
     const ent = byGroup('entrata').filter(x => val(x.id, budBase) || val(x.id, arrivato)).map(x => { const b = val(x.id, budBase), ar = val(x.id, arrivato); return row(x, b, ar || null, ar >= b - 0.5 ? '✓' : eur0(b - ar).replace(' €', '')); }).join('');
-    const fis = byGroup('fissa').filter(x => val(x.id, budEff) || val(x.id, speso)).map(x => { const b = val(x.id, budEff), s = val(x.id, speso); return row(x, b, s, resCell(b - s)); }).join('');
+    const fis = byGroup('fissa').filter(x => val(x.id, budEff) || val(x.id, speso)).map(x => { const b = val(x.id, budEff), s = val(x.id, speso); return row({ ...x, nome: x.nome + (x.giorno_addebito ? ` · ${x.giorno_addebito}` : ' · a mano') }, b, s, resCell(b - s)); }).join('');
     const vari = byGroup('variabile').filter(x => val(x.id, budEff) || val(x.id, speso)).map(x => { const b = val(x.id, budEff), s = val(x.id, speso); return row(x, b, s, resCell(b - s), b - s < -0.5 ? 'warnrow' : ''); }).join('');
     const acc = byGroup('plafond').concat(byGroup('risparmio')).map(x => { const c = cumul(a, anno ? 12 : m, x.id); return `<tr class="click" data-act="bedit" data-id="${x.id}"><td>${esc(x.nome)}</td><td>${eur0(c.budget).replace(' €', '')}</td><td>${eur0(c.speso).replace(' €', '')}</td><td><b>${eur0(c.residuo).replace(' €', '')}</b></td></tr>`; }).join('');
     const tbl = (titolo, cols, body) => body ? `<div class="bcard"><table class="bt"><tr><th>${titolo}</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr>${body}</table></div>` : '';
     return `<div class="hdr"><h1>Budget</h1>${pill()}</div><div class="page" style="padding-top:4px">
       <div class="chips scroll"><button class="chip ${!anno ? 'on' : ''}" data-act="bmode" data-k="mese">Mese</button><button class="chip ${anno ? 'on' : ''}" data-act="bmode" data-k="anno">Anno</button><button class="chip" data-act="sposta">⇄ Sposta</button><button class="chip act" data-act="xls">⤓ Excel</button></div>
       ${tbl('ENTRATE', ['Previsto', 'Arrivato', 'Manca'], ent)}
-      ${tbl('FISSE · automatiche', ['Budget', 'Speso', 'Residuo'], fis)}
+      ${tbl('FISSE', ['Budget', 'Speso', 'Residuo'], fis)}
       ${tbl('VARIABILI', ['Budget', 'Speso', 'Residuo'], vari)}
       <div class="dark"><table class="bt"><tr><th>ACCUMULATI</th><th>Disponibile</th><th>Usato</th><th>Resta</th></tr>${acc}</table></div>
       <p class="small muted">Tocca una riga per cambiare il budget. Gli importi del mese tengono conto degli spostamenti.</p></div>`;
@@ -633,7 +633,7 @@
     sheet(`<h2>${esc(x.nome)}</h2><div class="small muted">Budget di ${MESI[m - 1].toLowerCase()} ${a}${budEff(a, m, id) !== cur ? ` (con gli spostamenti: ${eur(budEff(a, m, id))})` : ''}</div>
       <div><label class="l" for="bimp">Nuovo importo</label><input class="inp" id="bimp" inputmode="decimal" value="${fmtIn(cur)}"></div>
       <label class="chk"><input type="checkbox" id="bnext" checked> Applica anche ai mesi successivi del ${a}</label>
-      ${x.gruppo === 'fissa' ? `<div><label class="l" for="bday">Giorno di addebito (1-28)</label><input class="inp" id="bday" inputmode="numeric" value="${x.giorno_addebito || 1}"></div>` : ''}
+      ${x.gruppo === 'fissa' ? `<div><label class="l" for="bday">Giorno di addebito automatico (1-28, vuoto = la registri tu)</label><input class="inp" id="bday" inputmode="numeric" value="${x.giorno_addebito || ''}" placeholder="manuale"></div>` : ''}
       <div class="small muted">I mesi passati non cambiano.</div>
       <button class="btn" id="bok">Salva</button><button class="btn sec" id="bno">Annulla</button>`, (bg, close) => {
       $('#bno', bg).onclick = close;
@@ -642,7 +642,7 @@
         const rows = []; for (let k = m; k <= (all ? 12 : m); k++) rows.push({ user_id: S.user.id, anno: a, mese: k, ambito_id: id, importo: v });
         rows.forEach(r => applyLocal('budget', r)); await write('budget', rows, 'user_id,anno,mese,ambito_id');
         const bd = $('#bday', bg);
-        if (bd) { const g = Math.max(1, Math.min(28, parseInt(bd.value, 10) || 1)); if (g !== x.giorno_addebito) { const nx = { ...x, giorno_addebito: g }; applyLocal('ambiti', nx); await write('ambiti', nx, 'user_id,id'); } }
+        if (bd) { const g = bd.value.trim() === '' ? null : Math.max(1, Math.min(28, parseInt(bd.value, 10) || 1)); if (g !== x.giorno_addebito) { const nx = { ...x, giorno_addebito: g }; applyLocal('ambiti', nx); await write('ambiti', nx, 'user_id,id'); } }
         close(); render(); toast('Budget aggiornato');
       };
     });
