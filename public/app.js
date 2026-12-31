@@ -149,7 +149,9 @@
         if (data > t) continue;
         const esiste = S.mov.some(x => x.auto && x.ambito_id === f.id && x.data.slice(0, 7) === data.slice(0, 7));
         const tomb = (S.autoTomb || []).includes(f.id + data.slice(0, 7));
-        if (!esiste && !tomb) nuovi.push({ id: uuid(), user_id: S.user.id, data, tipo: 'uscita', ambito_id: f.id, totale: imp, conto: imp, buoni: 0, cash: 0, quota_altro: 0, auto: true, nota: 'addebito automatico', deleted_at: null });
+        // fissa condivisa: addebito pieno sul conto, sul budget solo la tua quota, il resto va in "Da regolare"
+        const perc = +f.quota_altro_perc || 0, tot = perc > 0 ? r2(imp / (1 - perc / 100)) : imp;
+        if (!esiste && !tomb) nuovi.push({ id: uuid(), user_id: S.user.id, data, tipo: 'uscita', ambito_id: f.id, totale: tot, conto: tot, buoni: 0, cash: 0, condivisa_con: perc > 0 ? f.condivisa_con : null, quota_altro: r2(tot - imp), caricata_splitty: false, auto: true, nota: 'addebito automatico', deleted_at: null });
       }
     }
     if (nuovi.length) { nuovi.forEach(r => applyLocal('movimenti', r)); await write('movimenti', nuovi); }
@@ -206,7 +208,7 @@
     byGroup('entrata').forEach(e => { v += Math.max(0, budBase(a, m, e.id) - arrivato(a, m, e.id)); });
     byGroup('variabile').forEach(x => { v -= Math.max(0, budEff(a, m, x.id) - speso(a, m, x.id)); });
     byGroup('plafond').forEach(x => { v -= Math.max(0, budEff(a, m, x.id) - speso(a, m, x.id)); });
-    byGroup('fissa').forEach(f => { const pagato = movMese(a, m).some(x => x.ambito_id === f.id && x.data <= t); if (!pagato) v -= budEff(a, m, f.id); });
+    byGroup('fissa').forEach(f => { const pagato = movMese(a, m).some(x => x.ambito_id === f.id && x.data <= t); if (!pagato) v -= budEff(a, m, f.id); }); // la quota dell'altra persona esce e rientra nel mese
     Object.values(daRegolare()).forEach(p => { v += p.totale; }); // quello che ti devono rientra entro fine mese
     return r2(v);
   }
@@ -333,7 +335,7 @@
     if (auto.length) {
       const tot = r2(auto.reduce((t, x) => t + x.totale, 0));
       html += `<button class="grp" data-act="fisse"><span><span class="t" style="font-size:14px;font-weight:600">${S.showFisse ? '▾' : '▸'} Spese fisse automatiche (${auto.length})</span></span><span class="a" style="font-size:14px;font-weight:700">−${fmtIn(tot)}</span></button>`;
-      if (S.showFisse) auto.forEach(x => { const d = new Date(x.data + 'T12:00'); html += `<div class="mov" data-act="edit" data-id="${x.id}"><div><div class="t">${esc(ambNome(x.ambito_id))}</div><div class="s">${d.getDate()} ${MS[d.getMonth()]} · Conto</div></div><div class="a">−${fmtIn(x.totale)}</div></div>`; });
+      if (S.showFisse) auto.forEach(x => { const d = new Date(x.data + 'T12:00'); html += `<div class="mov" data-act="edit" data-id="${x.id}"><div><div class="t">${esc(ambNome(x.ambito_id))}</div><div class="s">${d.getDate()} ${MS[d.getMonth()]} · Conto${x.quota_altro > 0 ? ` · metà con ${esc(x.condivisa_con)}` : ''}</div></div><div class="a">−${fmtIn(x.totale)}</div></div>`; });
     }
     if (!list.length && !auto.length) html = '<p class="small muted" style="padding:12px 0">Nessun movimento.</p>';
     const reg = daRegolare();

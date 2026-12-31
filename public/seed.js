@@ -15,6 +15,7 @@ window.ETF_SEED = (function () {
     ['asilo', 'Asilo (metà)', 'fissa', 12],
     ['auto', 'Auto (Arval)', 'fissa', 13],
     ['finanziamento', 'Finanziamento', 'fissa', 14],
+    ['rata_ade', 'Rata Agenzia Entrate', 'fissa', 15],
     ['allarme', 'Allarme (metà)', 'fissa', 15],
     ['assicurazione', 'Assicurazione', 'fissa', 16],
     ['telefono', 'Telefono', 'fissa', 17],
@@ -43,10 +44,11 @@ window.ETF_SEED = (function () {
     altra_entrata: r(0),
     casa: r(650, 0),
     tata: r(200, 0),
-    asilo: r(280),
-    auto: r(585.19),                  // Arval 568,52 + extra 200/anno
-    finanziamento: r(322.99),         // Younited 254,99 + rata Agenzia Entrate 68
-    allarme: r(31),
+    asilo: r(233.5),                  // 467 / 2 (addebito pieno il giorno 11, metà la rimborsa Sofia)
+    auto: r(568.52),                  // canone Arval (giorno 4)
+    finanziamento: r(254.99),         // Younited (giorno 4)
+    rata_ade: r(68),
+    allarme: r(31.96),                // Verisure 63,92 / 2 (giorno 4)
     assicurazione: r(24.13),
     telefono: r(16),
     canone: r(4),
@@ -54,7 +56,7 @@ window.ETF_SEED = (function () {
     shopping: [200, 200, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300],
     ristoranti: r(400),
     spesa: r(150),
-    trasporti: r(350),                // benzina 150 + UnipolMove 100 + taxi/parcheggi 100
+    trasporti: r(366.67),             // benzina 150 + UnipolMove 100 + taxi/parcheggi 100 + extra Arval 16,67
     salute: r(250),
     sport: r(100),
     abbonamenti: r(80),
